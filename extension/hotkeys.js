@@ -1,10 +1,21 @@
 // Page-level S / P shortcuts. Active only while a Hyper Spec panel is open, so sites keep their own keys otherwise.
 (() => {
   if (window.__hyperQAHotkeys) return; window.__hyperQAHotkeys = true;
+  // Register before page capture listeners. A closed shadow root retargets keys
+  // to its host, so a site's shortcut handler can mistake them for page keys.
+  function captureNoteKey(e) {
+    const note = window.__hyperQANoteKeys;
+    if (!e.isTrusted || !note || e.target !== note.host) return false;
+    e.stopImmediatePropagation();
+    if (e.type === 'keydown') note.keydown(e);
+    return true;
+  }
+  for (const type of ['keypress', 'keyup']) window.addEventListener(type, captureNoteKey, true);
   let active = false;
   chrome.storage.session.get('panelOpen').then(d => { active = !!d.panelOpen; }).catch(() => {});
   chrome.storage.session.onChanged.addListener(changes => { if (changes.panelOpen) active = !!changes.panelOpen.newValue; });
   window.addEventListener('keydown', e => {
+    if (captureNoteKey(e)) return;
     if (!e.isTrusted || !active || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || window.__hyperQA) return;
     const el = e.composedPath()[0];
     // The inline editor's closed shadow root retargets keyboard events to its host.

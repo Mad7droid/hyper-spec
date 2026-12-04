@@ -90,7 +90,7 @@
     if (!id) return;
     const mac = /Mac/.test(navigator.platform), alt = mac ? '⌥' : 'Alt+';
     const host = document.createElement('div');
-    // Closed shadow roots hide the textarea from page-level shortcut listeners.
+    // Keep the editor DOM private from the page.
     host.setAttribute('data-hyperqa-note', '');
     host.style.cssText = 'position:fixed;z-index:2147483647;inset:auto';
     const root = host.attachShadow({mode:'closed'});
@@ -115,7 +115,7 @@
     const sync = () => { clearTimeout(timer); timer = setTimeout(() => update({comment: field.value}), 300); };
     const setPriority = p => { severity = p; for (const b of root.querySelectorAll('.prio button')) b.setAttribute('aria-checked', String(b.dataset.p === p)); update({severity: p}); };
     for (const b of root.querySelectorAll('.prio button')) b.addEventListener('click', () => { setPriority(b.dataset.p); field.focus(); });
-    const close = () => { clearTimeout(timer); host.remove(); window.removeEventListener('pointerdown', outside, true); delete window.__hyperQAToast; };
+    const close = () => { clearTimeout(timer); host.remove(); window.removeEventListener('pointerdown', outside, true); delete window.__hyperQAToast; delete window.__hyperQANoteKeys; };
     const outside = e => { if (!e.composedPath().includes(host)) { if (field.value) update({comment: field.value}); close(); } };
     const discard = () => { chrome.runtime.sendMessage({type:'discard-draft',id}).catch(()=>{}); close(); };
     root.querySelector('.close').addEventListener('click', discard);
@@ -123,19 +123,23 @@
     field.dataset.hfMax = 180;
     window.hyperFormat?.live(field, root);
     field.addEventListener('input', () => { sync(); tip.hidden = true; });
-    field.addEventListener('keydown', e => {
-      e.stopPropagation();
+    const noteKeydown = e => {
+      if (e.isComposing) return;
       if (window.hyperFormat?.key(field, e)) { e.preventDefault(); return; }
       if (e.altKey && /^Digit[1-3]$/.test(e.code)) { e.preventDefault(); setPriority(['High','Medium','Low'][+e.code.slice(5)-1]); return; }
       if (e.key === 'Escape') { e.preventDefault(); discard(); }
-      else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      else if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault(); const comment = field.value.trim(); if (!comment) return;
         // A one-word note rarely tells the fixer enough; nudge once, never block.
         if (!warned && comment.replace(/#\w+|https?:\/\/\S+/g,'').trim().split(/\s+/).length < 3) { warned = true; tip.hidden = false; return; }
         chrome.runtime.sendMessage({type:'save-draft', id, comment, severity, next: e.metaKey || e.ctrlKey}).catch(()=>{}); close();
       }
-    });
-    // Keep page shortcuts from reacting while the reviewer types.
+    };
+    window.__hyperQANoteKeys = {host, keydown(e) {
+      if (root.activeElement === field) noteKeydown(e);
+    }};
+    // Also handle keys at the field on tabs opened before the content script ran.
+    field.addEventListener('keydown', e => { e.stopPropagation(); noteKeydown(e); });
     for (const type of ['keyup','keypress']) field.addEventListener(type, e => e.stopPropagation());
     window.addEventListener('pointerdown', outside, true);
     // The outline is fixed-position, so hide it once the page scrolls away from the capture.

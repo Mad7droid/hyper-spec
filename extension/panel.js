@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {markdown,zip} from './report.js';
+import {findingMarkdown,markdown,zip} from './report.js';
 const $=id=>document.getElementById(id);
 for(const element of document.querySelectorAll('[data-icon]'))element.replaceChildren(icon(element.dataset.icon));
 function applyTheme(theme){const value=theme==='light'?'light':'dark';document.documentElement.dataset.theme=value;localStorage.setItem('hyper-theme',value);$('themeLight').setAttribute('aria-pressed',String(value==='light'));$('themeDark').setAttribute('aria-pressed',String(value==='dark'));}
@@ -70,6 +70,16 @@ function findingCard(f,i){
     card.tabIndex=0;card.setAttribute('aria-label',`QA-${String(i+1).padStart(2,'0')} ${f.component}. Enter to edit, Delete to remove.`);card.onkeydown=e=>{if(e.target!==card)return;if(e.key==='Enter'){e.preventDefault();run(()=>editFinding(f));}else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();run(()=>deleteFinding(f,i));}};
     // Link buttons only appear when the finding has links; Figma links say so.
     for(const url of (f.links||[]).slice(0,2)){const a=document.createElement('a');a.className='link-button';a.href=url;a.target='_blank';a.rel='noopener';a.title=url;a.append(icon('popout'),document.createTextNode(/figma\.com/i.test(url)?'Figma link':'Design link'));actions.append(a);}
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.title = 'Copy Markdown';
+    copy.setAttribute('aria-label', `Copy Markdown for ${number.textContent}`);
+    copy.append(icon('copy'));
+    copy.onclick = () => run(async () => {
+      await navigator.clipboard.writeText(findingMarkdown(f, i));
+      status(`${number.textContent} copied as Markdown.`);
+    });
+    actions.append(copy);
     for(const [label,action] of [['Edit',()=>editFinding(f)],['Delete',()=>deleteFinding(f,i)]]){const b=document.createElement('button');b.append(icon({Edit:'edit',Delete:'trash'}[label]),document.createTextNode(label));b.onclick=()=>run(action);actions.append(b);}
     const text=document.createElement('div');text.append(title,meta,comment,...(f.links?.length>2?[linkList]:[]));const thumb=document.createElement('button');thumb.className='thumb';thumb.title='Open the page and highlight this element';thumb.setAttribute('aria-label',`Open page for QA-${String(i+1).padStart(2,'0')}`);const img=document.createElement('img');img.alt='';thumb.append(img);thumbFor(f).then(src=>{img.src=src;}).catch(()=>{});thumb.onclick=()=>run(()=>reveal(f));const bodyRow=document.createElement('div');bodyRow.className='finding-body';bodyRow.append(text,thumb);card.append(bodyRow,actions);return card;
 }

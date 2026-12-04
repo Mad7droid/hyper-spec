@@ -10,6 +10,7 @@ const paths={
   page:'<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M2 6h12"/>',
   check:'<path d="m3 8 3 3 7-7"/>',
   download:'<path d="M8 2v8m-3-3 3 3 3-3M3 11v2a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-2"/>',
+  copy:'<rect x="6" y="6" width="8" height="8" rx="1.5"/><path d="M10 3.5V3a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/>',
   edit:'<path d="m9.5 3.5 3 3M3 13l1-4 7-7a1.4 1.4 0 0 1 2 2l-7 7-3 1Z"/>',
   trash:'<path d="M2.5 4h11M6 4V2.5h4V4M4 4l.6 9h6.8l.6-9M6.5 6.5v4M9.5 6.5v4"/>',
   frame:'<path d="M6 2H3a1 1 0 0 0-1 1v3m8-4h3a1 1 0 0 1 1 1v3M2 10v3a1 1 0 0 0 1 1h3m4 0h3a1 1 0 0 0 1-1v-3"/><rect x="6" y="6" width="4" height="4" rx=".5"/>'

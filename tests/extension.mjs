@@ -6,7 +6,16 @@ const ctx=await chromium.launchPersistentContext('',{executablePath:process.env.
 const errors=[];const t0=Date.now();
 let [sw]=ctx.serviceWorkers();if(!sw)sw=await ctx.waitForEvent('serviceworker');
 const id=sw.url().split('/')[2];
-await ctx.route('https://shop.test/**',r=>r.fulfill({contentType:'text/html',body:'<title>Cart - Shop</title><main style="padding:60px;font:16px system-ui"><h1>Cart</h1><button id="pay" style="padding:10px 16px">Pay now</button><p>Some text</p></main>'}));
+await ctx.route('https://shop.test/**',r=>r.fulfill({contentType:'text/html',body:`<title>Cart - Shop</title><script>
+window.shortcutEvents = [];
+for (const type of ["keydown", "keypress", "keyup"]) {
+  window.addEventListener(type, event => {
+    if (event.key.toLowerCase() !== "c") return;
+    window.shortcutEvents.push(type);
+    if (type === "keydown") event.preventDefault();
+  }, true);
+}
+</script><main style="padding:60px;font:16px system-ui"><h1>Cart</h1><button id="pay" style="padding:10px 16px">Pay now</button><p>Some text</p></main>`}));
 const panel=await ctx.newPage();panel.on('pageerror',e=>errors.push('panel: '+e.message));
 await panel.goto(`chrome-extension://${id}/panel.html`);await panel.waitForSelector('#pick');
 const site=await ctx.newPage();site.on('pageerror',e=>errors.push('site: '+e.message));
@@ -24,6 +33,9 @@ const access=await sw.evaluate(async tabUrl=>{
   return result;
 },'https://shop.test/cart');
 assert.equal(access,'denied');
+// The site's capture-phase shortcut works before the floater opens.
+await site.keyboard.press('c');
+assert.deepEqual(await site.evaluate(()=>window.shortcutEvents), ['keydown', 'keyup']);
 // page S key -> picker
 await site.locator('h1').click();await site.keyboard.press('s');await site.waitForTimeout(600);
 const pickerOn=await site.evaluate(()=>!!document.querySelector('div')&&[...document.querySelectorAll('div')].some(d=>d.textContent.includes('Click to select')));
@@ -35,17 +47,30 @@ await site.evaluate(()=>{
 assert.equal(await sw.evaluate(async()=>!!(await chrome.storage.local.get('draft')).draft),false);
 await site.locator('#pay').hover();await site.waitForTimeout(100);const tc=Date.now();await site.locator('#pay').click();
 await site.waitForTimeout(1500);const captureMs=Date.now()-tc;
-await site.keyboard.type('Pay button needs **more padding** and 44px height');await site.keyboard.press('Alt+Digit1');await site.keyboard.press('Enter');
+await site.keyboard.press('c');
+assert.deepEqual(await site.evaluate(()=>window.shortcutEvents), ['keydown', 'keyup']);
+await site.keyboard.type('art: Pay button needs **more padding** and 44px height');await site.keyboard.press('Alt+Digit1');await site.keyboard.press('Enter');
 await site.waitForTimeout(1200);
-const state=await sw.evaluate(async()=>{const {session,draft}=await chrome.storage.local.get(['session','draft']);const s=await chrome.storage.session.get('panelOpen');return {count:session?.findings?.length,name:session?.name,comp:session?.findings?.[0]?.component,sev:session?.findings?.[0]?.severity,draft:!!draft,panelOpen:s.panelOpen,bytes:JSON.stringify(session||{}).length};});
+const state=await sw.evaluate(async()=>{const {session,draft}=await chrome.storage.local.get(['session','draft']);const s=await chrome.storage.session.get('panelOpen');return {count:session?.findings?.length,name:session?.name,comp:session?.findings?.[0]?.component,sev:session?.findings?.[0]?.severity,comment:session?.findings?.[0]?.comment,draft:!!draft,panelOpen:s.panelOpen,bytes:JSON.stringify(session||{}).length};});
 await panel.bringToFront();await panel.waitForTimeout(300);
 const cards=await panel.locator('.finding').count();
+
+// Click the per-finding copy control and inspect the clipboard payload.
+await panel.bringToFront();
+await panel.evaluate(() => {
+  navigator.clipboard.writeText = async text => { window.copiedFinding = text; };
+});
+await panel.getByRole('button', {name: 'Copy Markdown for QA-01'}).click();
+const copied = await panel.evaluate(() => window.copiedFinding);
+assert.ok(copied.startsWith('## QA-01 · Button · “Pay now”\n'));
+assert.ok(copied.includes(state.comment));
+assert.ok(copied.includes('### Captured specifications'));
+assert.ok(!copied.includes('!['));
+assert.equal(await panel.locator('#status').textContent(), 'QA-01 copied as Markdown.');
 
 // page P key capture
 await site.bringToFront();await site.locator('main').click({position:{x:5,y:5}});await site.keyboard.press('p');await site.waitForTimeout(1500);
 const draftAfterP=await sw.evaluate(async()=>!!(await chrome.storage.local.get('draft')).draft);
-// copy markdown + export
-await panel.bringToFront();
-assert.ok(pickerOn,'S on the page starts the picker');assert.equal(state.count,1);assert.equal(state.comp,'Button · “Pay now”');assert.equal(state.sev,'High');assert.equal(state.panelOpen,true);assert.equal(cards,1);assert.ok(draftAfterP,'P on the page captures');assert.deepEqual(errors,[]);
+assert.ok(pickerOn,'S on the page starts the picker');assert.equal(state.count,1);assert.equal(state.comp,'Button · “Pay now”');assert.equal(state.sev,'High');assert.equal(state.comment,'cart: Pay button needs **more padding** and 44px height');assert.equal(state.panelOpen,true);assert.equal(cards,1);assert.ok(draftAfterP,'P on the page captures');assert.deepEqual(errors,[]);
 console.log(`Extension checks passed in ${Date.now()-t0}ms: page S/P keys, picker, capture, note box save with priority, readable name, auto session name, panel render.`);
 await ctx.close();
