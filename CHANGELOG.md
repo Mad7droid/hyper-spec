@@ -4,6 +4,10 @@ All notable changes to Hyper Spec (formerly Hyper-Design-QA). Versions match `ex
 
 ## 1.1.1 — unreleased
 
+### Findings
+- Keep page shortcuts from interrupting typing in the floating comment box.
+- Copy individual findings as Markdown from their issue cards.
+
 ### Security
 - Reject synthetic page keyboard and picker events so websites cannot trigger captures with script-generated inputs.
 - Restrict local review storage to trusted extension contexts. The inline editor sends scoped updates through the background worker instead of reading review storage.
